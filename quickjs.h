@@ -1507,6 +1507,26 @@ JS_EXTERN const char* JS_GetVersion(void);
 /* Integration point for quickjs-libc.c, not for public use. */
 JS_EXTERN uintptr_t js_std_cmd(int cmd, ...);
 
+/* Checkpoints: save a value with everything it references, including
+   suspended async functions and generators, and restore it in another
+   runtime. */
+JS_EXTERN int JS_SetContinuationRealmReferences(JSContext *ctx, JSValueConst values);
+JS_EXTERN JSValue JS_GetChangedContinuationRealmReferences(JSContext *ctx);
+JS_EXTERN uint8_t *JS_WriteContinuation(JSContext *ctx, size_t *psize, JSValueConst obj);
+JS_EXTERN JSValue JS_ReadContinuation(JSContext *ctx, const uint8_t *buf, size_t buf_len);
+JS_EXTERN int JS_LoadContinuationCode(JSContext *ctx, const char *input, size_t input_len,
+                                      const char *filename);
+JS_EXTERN JSValue JS_RunContinuationCode(JSContext *ctx);
+JS_EXTERN JSValue JS_GetGlobalLexicalObject(JSContext *ctx);
+JS_EXTERN int JS_RestoreGlobalLexicalObject(JSContext *ctx, JSValueConst val);
+JS_EXTERN int JS_RegisterContinuationFunction(JSContext *ctx, const char *name,
+                                              JSCFunctionData *func);
+typedef JSValue JSContinuationClassWrite(JSContext *ctx, JSValueConst obj);
+typedef int JSContinuationClassRead(JSContext *ctx, JSValueConst obj, JSValueConst state);
+JS_EXTERN int JS_RegisterContinuationClass(JSContext *ctx, const char *name, JSClassID class_id,
+                                           JSContinuationClassWrite *write,
+                                           JSContinuationClassRead *read);
+
 #ifdef __cplusplus
 } /* extern "C" { */
 #endif

@@ -619,7 +619,13 @@ struct JSContext {
                              const char *input, size_t input_len,
                              const char *filename, int line, int flags, int scope_idx);
     void *user_opaque;
+    struct JSCheckpointContext *checkpoint; /* see quickjs-checkpoint.c, may be NULL */
 };
+
+typedef struct JSCheckpointContext JSCheckpointContext;
+static void js_checkpoint_free(JSRuntime *rt, JSCheckpointContext *s);
+static void js_checkpoint_mark(JSRuntime *rt, JSCheckpointContext *s,
+                               JS_MarkFunc *mark_func);
 
 typedef union JSFloat64Union {
     double d;
@@ -3032,6 +3038,8 @@ static void JS_MarkContext(JSRuntime *rt, JSContext *ctx,
 
     if (ctx->regexp_result_shape)
         mark_func(rt, &ctx->regexp_result_shape->header);
+
+    js_checkpoint_mark(rt, ctx->checkpoint, mark_func);
 }
 
 void JS_FreeContext(JSContext *ctx)
@@ -3073,6 +3081,8 @@ void JS_FreeContext(JSContext *ctx)
 #endif
 
     js_free_modules(ctx, JS_FREE_MODULE_ALL);
+    js_checkpoint_free(rt, ctx->checkpoint);
+    ctx->checkpoint = NULL;
 
     JS_FreeValue(ctx, ctx->global_obj);
     JS_FreeValue(ctx, ctx->global_var_obj);
@@ -38574,6 +38584,7 @@ typedef struct BCWriterState {
     bool allow_reference;
     bool allow_source;
     bool allow_debug;
+    bool skip_cpool; /* do not write the constants of the functions */
     uint32_t first_atom;
     uint32_t *atom_to_idx;
     int atom_to_idx_size;
@@ -38912,7 +38923,7 @@ static int JS_WriteFunctionTag(BCWriterState *s, JSValueConst obj)
 
     // write constant pool before code so code can be disassembled
     // on the fly at read time
-    for(i = 0; i < b->cpool_count; i++) {
+    for(i = 0; i < b->cpool_count && !s->skip_cpool; i++) {
         if (JS_WriteObjectRec(s, b->cpool[i]))
             goto fail;
     }
@@ -39411,6 +39422,7 @@ typedef struct BCReaderState {
     bool allow_sab;
     bool allow_bytecode;
     bool allow_reference;
+    bool skip_cpool; /* the constants of the functions are not present */
     /* object references */
     JSObject **objects;
     int objects_count;
@@ -39935,7 +39947,7 @@ static JSValue JS_ReadFunctionTag(BCReaderState *s)
         }
         bc_read_trace(s, "}\n");
     }
-    if (b->cpool_count != 0) {
+    if (b->cpool_count != 0 && !s->skip_cpool) {
         bc_read_trace(s, "cpool {\n");
         for(i = 0; i < b->cpool_count; i++) {
             JSValue val;
@@ -65022,6 +65034,8 @@ uintptr_t js_std_cmd(int cmd, ...) {
 
     return rv;
 }
+
+#include "quickjs-checkpoint.c"
 
 #undef malloc
 #undef free
